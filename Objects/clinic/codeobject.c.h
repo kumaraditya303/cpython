@@ -2,11 +2,8 @@
 preserve
 [clinic start generated code]*/
 
-#if defined(Py_BUILD_CORE) && !defined(Py_BUILD_CORE_MODULE)
-#  include "pycore_gc.h"          // PyGC_Head
-#  include "pycore_runtime.h"     // _Py_ID()
-#endif
 #include "pycore_modsupport.h"    // _PyArg_CheckPositional()
+#include "pycore_runtime.h"       // _Py_ID_OFFSET()
 
 PyDoc_STRVAR(code_new__doc__,
 "code(argcount, posonlyargcount, kwonlyargcount, nlocals, stacksize,\n"
@@ -177,33 +174,15 @@ static PyObject *
 code_replace(PyObject *self, PyObject *const *args, Py_ssize_t nargs, PyObject *kwnames)
 {
     PyObject *return_value = NULL;
-    #if defined(Py_BUILD_CORE) && !defined(Py_BUILD_CORE_MODULE)
-
-    #define NUM_KEYWORDS 18
-    static struct {
-        PyGC_Head _this_is_not_used;
-        PyObject_VAR_HEAD
-        Py_hash_t ob_hash;
-        PyObject *ob_item[NUM_KEYWORDS];
-    } _kwtuple = {
-        .ob_base = PyVarObject_HEAD_INIT(&PyTuple_Type, NUM_KEYWORDS)
-        .ob_hash = -1,
-        .ob_item = { &_Py_ID(co_argcount), &_Py_ID(co_posonlyargcount), &_Py_ID(co_kwonlyargcount), &_Py_ID(co_nlocals), &_Py_ID(co_stacksize), &_Py_ID(co_flags), &_Py_ID(co_firstlineno), &_Py_ID(co_code), &_Py_ID(co_consts), &_Py_ID(co_names), &_Py_ID(co_varnames), &_Py_ID(co_freevars), &_Py_ID(co_cellvars), &_Py_ID(co_filename), &_Py_ID(co_name), &_Py_ID(co_qualname), &_Py_ID(co_linetable), &_Py_ID(co_exceptiontable), },
-    };
-    #undef NUM_KEYWORDS
-    #define KWTUPLE (&_kwtuple.ob_base.ob_base)
-
-    #else  // !Py_BUILD_CORE
-    #  define KWTUPLE NULL
-    #endif  // !Py_BUILD_CORE
-
     static const char * const _keywords[] = {"co_argcount", "co_posonlyargcount", "co_kwonlyargcount", "co_nlocals", "co_stacksize", "co_flags", "co_firstlineno", "co_code", "co_consts", "co_names", "co_varnames", "co_freevars", "co_cellvars", "co_filename", "co_name", "co_qualname", "co_linetable", "co_exceptiontable", NULL};
-    static _PyArg_Parser _parser = {
+    static const uint32_t _kwoffsets[] = { _Py_ID_OFFSET(co_argcount), _Py_ID_OFFSET(co_posonlyargcount), _Py_ID_OFFSET(co_kwonlyargcount), _Py_ID_OFFSET(co_nlocals), _Py_ID_OFFSET(co_stacksize), _Py_ID_OFFSET(co_flags), _Py_ID_OFFSET(co_firstlineno), _Py_ID_OFFSET(co_code), _Py_ID_OFFSET(co_consts), _Py_ID_OFFSET(co_names), _Py_ID_OFFSET(co_varnames), _Py_ID_OFFSET(co_freevars), _Py_ID_OFFSET(co_cellvars), _Py_ID_OFFSET(co_filename), _Py_ID_OFFSET(co_name), _Py_ID_OFFSET(co_qualname), _Py_ID_OFFSET(co_linetable), _Py_ID_OFFSET(co_exceptiontable), };
+    static const _PyArg_Parser _parser = {
         .keywords = _keywords,
         .fname = "replace",
-        .kwtuple = KWTUPLE,
+        .kwoffsets = _kwoffsets,
+        .nkw = 18,
+        .pos = 0,
     };
-    #undef KWTUPLE
     PyObject *argsbuf[18];
     Py_ssize_t noptargs = nargs + (kwnames ? PyTuple_GET_SIZE(kwnames) : 0) - 0;
     int co_argcount = ((PyCodeObject *)self)->co_argcount;
@@ -427,33 +406,15 @@ static PyObject *
 code__varname_from_oparg(PyObject *self, PyObject *const *args, Py_ssize_t nargs, PyObject *kwnames)
 {
     PyObject *return_value = NULL;
-    #if defined(Py_BUILD_CORE) && !defined(Py_BUILD_CORE_MODULE)
-
-    #define NUM_KEYWORDS 1
-    static struct {
-        PyGC_Head _this_is_not_used;
-        PyObject_VAR_HEAD
-        Py_hash_t ob_hash;
-        PyObject *ob_item[NUM_KEYWORDS];
-    } _kwtuple = {
-        .ob_base = PyVarObject_HEAD_INIT(&PyTuple_Type, NUM_KEYWORDS)
-        .ob_hash = -1,
-        .ob_item = { &_Py_ID(oparg), },
-    };
-    #undef NUM_KEYWORDS
-    #define KWTUPLE (&_kwtuple.ob_base.ob_base)
-
-    #else  // !Py_BUILD_CORE
-    #  define KWTUPLE NULL
-    #endif  // !Py_BUILD_CORE
-
     static const char * const _keywords[] = {"oparg", NULL};
-    static _PyArg_Parser _parser = {
+    static const uint32_t _kwoffsets[] = { _Py_ID_OFFSET(oparg), };
+    static const _PyArg_Parser _parser = {
         .keywords = _keywords,
         .fname = "_varname_from_oparg",
-        .kwtuple = KWTUPLE,
+        .kwoffsets = _kwoffsets,
+        .nkw = 1,
+        .pos = 0,
     };
-    #undef KWTUPLE
     PyObject *argsbuf[1];
     int oparg;
 
@@ -471,4 +432,4 @@ code__varname_from_oparg(PyObject *self, PyObject *const *args, Py_ssize_t nargs
 exit:
     return return_value;
 }
-/*[clinic end generated code: output=5c22e29e430401b4 input=a9049054013a1b77]*/
+/*[clinic end generated code: output=06c8f7b63e9618fd input=a9049054013a1b77]*/

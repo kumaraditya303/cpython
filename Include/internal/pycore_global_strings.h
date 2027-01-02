@@ -979,6 +979,19 @@ struct _Py_global_strings {
      ? (PyObject*)&_Py_SINGLETON(strings).ascii[(CH)] \
      : (PyObject*)&_Py_SINGLETON(strings).latin1[(CH) - 128])
 
+// Offsets of the global strings in _PyRuntime.  Unlike the address of
+// a global string, the offset is a constant expression in shared extensions
+// on all platforms.
+#define _Py_ID_OFFSET(NAME) \
+    offsetof(_PyRuntimeState, \
+             static_objects.singletons.strings.identifiers._py_ ## NAME)
+#define _Py_LATIN1_CHR_OFFSET(CH) \
+    ((CH) < 128 \
+     ? (offsetof(_PyRuntimeState, static_objects.singletons.strings.ascii) \
+        + (CH) * sizeof(_Py_SINGLETON(strings).ascii[0])) \
+     : (offsetof(_PyRuntimeState, static_objects.singletons.strings.latin1) \
+        + ((CH) - 128) * sizeof(_Py_SINGLETON(strings).latin1[0])))
+
 /* _Py_DECLARE_STR() should precede all uses of _Py_STR() in a function.
 
    This is true even if the same string has already been declared

@@ -6,8 +6,8 @@
 #include "pycore_abstract.h"      // _PyNumber_Index()
 #include "pycore_dict.h"          // _PyDict_HasOnlyStringKeys()
 #include "pycore_modsupport.h"    // export _PyArg_NoKeywords()
-#include "pycore_pylifecycle.h"   // _PyArg_Fini
-#include "pycore_pystate.h"       // _Py_IsMainInterpreter()
+#include "pycore_pystate.h"       // _PyInterpreterState_GET()
+#include "pycore_runtime.h"       // _PyRuntime
 #include "pycore_tuple.h"         // _PyTuple_ITEMS()
 #include "pycore_pyerrors.h"      // _Py_CalculateSuggestions()
 #include "pycore_unicodeobject.h" // _PyUnicode_InternImmortal
@@ -67,10 +67,10 @@ vgetargskeywords_impl(PyObject *const *args, Py_ssize_t nargs,
                       const char *format, const char * const *kwlist,
                       va_list *p_va, int flags);
 static int vgetargskeywordsfast(PyObject *, PyObject *,
-                            struct _PyArg_Parser *, va_list *, int);
+                            const struct _PyArg_Parser *, va_list *, int);
 static int vgetargskeywordsfast_impl(PyObject *const *args, Py_ssize_t nargs,
                           PyObject *keywords, PyObject *kwnames,
-                          struct _PyArg_Parser *parser,
+                          const struct _PyArg_Parser *parser,
                           va_list *p_va, int flags);
 static const char *skipitem(const char **, va_list *, int);
 
@@ -1503,7 +1503,7 @@ _PyArg_VaParseTupleAndKeywords_SizeT(PyObject *args,
 
 PyAPI_FUNC(int)
 _PyArg_ParseTupleAndKeywordsFast(PyObject *args, PyObject *keywords,
-                            struct _PyArg_Parser *parser, ...)
+                            const struct _PyArg_Parser *parser, ...)
 {
     int retval;
     va_list va;
@@ -1516,7 +1516,7 @@ _PyArg_ParseTupleAndKeywordsFast(PyObject *args, PyObject *keywords,
 
 int
 _PyArg_ParseTupleAndKeywordsFast_SizeT(PyObject *args, PyObject *keywords,
-                            struct _PyArg_Parser *parser, ...)
+                            const struct _PyArg_Parser *parser, ...)
 {
     int retval;
     va_list va;
@@ -1529,7 +1529,7 @@ _PyArg_ParseTupleAndKeywordsFast_SizeT(PyObject *args, PyObject *keywords,
 
 int
 _PyArg_ParseStackAndKeywords(PyObject *const *args, Py_ssize_t nargs, PyObject *kwnames,
-                  struct _PyArg_Parser *parser, ...)
+                  const struct _PyArg_Parser *parser, ...)
 {
     int retval;
     va_list va;
@@ -1542,7 +1542,7 @@ _PyArg_ParseStackAndKeywords(PyObject *const *args, Py_ssize_t nargs, PyObject *
 
 int
 _PyArg_ParseStackAndKeywords_SizeT(PyObject *const *args, Py_ssize_t nargs, PyObject *kwnames,
-                        struct _PyArg_Parser *parser, ...)
+                        const struct _PyArg_Parser *parser, ...)
 {
     int retval;
     va_list va;
@@ -2133,109 +2133,82 @@ new_kwtuple(const char * const *keywords, int total, int pos)
     return kwtuple;
 }
 
-static int
-_parser_init(void *arg)
+// Returns the name of the i-th keyword parameter of the parser as a borrowed
+// reference.  The name is a statically allocated interned string.
+static inline PyObject *
+parser_keyword(const struct _PyArg_Parser *parser, int i)
 {
-    struct _PyArg_Parser *parser = (struct _PyArg_Parser *)arg;
-    const char * const *keywords = parser->keywords;
-    assert(keywords != NULL);
-    assert(parser->pos == 0 &&
-           (parser->format == NULL || parser->fname == NULL) &&
-           parser->custom_msg == NULL &&
-           parser->min == 0 &&
-           parser->max == 0);
-
-    int len, pos;
-    if (scan_keywords(keywords, &len, &pos) < 0) {
-        return -1;
-    }
-
-    const char *fname, *custommsg = NULL;
-    int min = 0, max = 0;
-    if (parser->format) {
-        assert(parser->fname == NULL);
-        if (parse_format(parser->format, len, pos,
-                         &fname, &custommsg, &min, &max) < 0) {
-            return -1;
-        }
-    }
-    else {
-        assert(parser->fname != NULL);
-        fname = parser->fname;
-    }
-
-    int owned;
-    PyObject *kwtuple = parser->kwtuple;
-    if (kwtuple == NULL) {
-        /* We may temporarily switch to the main interpreter to avoid
-         * creating a tuple that could outlive its owning interpreter. */
-        PyThreadState *save_tstate = NULL;
-        PyThreadState *temp_tstate = NULL;
-        if (!_Py_IsMainInterpreter(PyInterpreterState_Get())) {
-            temp_tstate = PyThreadState_New(_PyInterpreterState_Main());
-            if (temp_tstate == NULL) {
-                return -1;
-            }
-            save_tstate = PyThreadState_Swap(temp_tstate);
-        }
-        kwtuple = new_kwtuple(keywords, len, pos);
-        if (temp_tstate != NULL) {
-            PyThreadState_Clear(temp_tstate);
-            (void)PyThreadState_Swap(save_tstate);
-            PyThreadState_Delete(temp_tstate);
-        }
-        if (kwtuple == NULL) {
-            return -1;
-        }
-        owned = 1;
-    }
-    else {
-        owned = 0;
-    }
-
-    parser->pos = pos;
-    parser->fname = fname;
-    parser->custom_msg = custommsg;
-    parser->min = min;
-    parser->max = max;
-    parser->kwtuple = kwtuple;
-    parser->is_kwtuple_owned = owned;
-
-    assert(parser->next == NULL);
-    parser->next = _Py_atomic_load_ptr(&_PyRuntime.getargs.static_parsers);
-    do {
-        // compare-exchange updates parser->next on failure
-    } while (!_Py_atomic_compare_exchange_ptr(&_PyRuntime.getargs.static_parsers,
-                                              &parser->next, parser));
-    return 0;
+    assert(i >= 0 && i < parser->nkw);
+    return (PyObject *)((char *)&_PyRuntime + parser->kwoffsets[i]);
 }
 
-static int
-parser_init(struct _PyArg_Parser *parser)
+// Returns a new tuple of the keyword parameter names of the parser,
+// only used to report errors.
+static PyObject *
+parser_kwtuple(const struct _PyArg_Parser *parser)
 {
-    return _PyOnceFlag_CallOnce(&parser->once, &_parser_init, parser);
+    PyObject *kwtuple = PyTuple_New(parser->nkw);
+    if (kwtuple == NULL) {
+        return NULL;
+    }
+    for (int i = 0; i < parser->nkw; i++) {
+        PyTuple_SET_ITEM(kwtuple, i, Py_NewRef(parser_keyword(parser, i)));
+    }
+    return kwtuple;
 }
 
 static void
-parser_clear(struct _PyArg_Parser *parser)
+parser_error_unexpected_keyword_arg(const struct _PyArg_Parser *parser,
+                                    PyObject *kwargs, PyObject *kwnames)
 {
-    if (parser->is_kwtuple_owned) {
-        Py_CLEAR(parser->kwtuple);
+    PyObject *kwtuple = parser_kwtuple(parser);
+    if (kwtuple == NULL) {
+        return;
     }
+    error_unexpected_keyword_arg(kwargs, kwnames, kwtuple, parser->fname);
+    Py_DECREF(kwtuple);
+}
 
-    if (parser->format) {
-        parser->fname = NULL;
+#ifndef NDEBUG
+// Check that the precomputed fields of the parser are consistent with
+// its keywords and format.
+static int
+parser_check(const struct _PyArg_Parser *parser)
+{
+    assert(parser->keywords != NULL);
+    int len, pos;
+    if (scan_keywords(parser->keywords, &len, &pos) < 0) {
+        return 0;
+    }
+    assert(parser->pos == pos);
+    assert(parser->nkw == len - pos);
+    for (int i = 0; i < parser->nkw; i++) {
+        PyObject *keyword = parser_keyword(parser, i);
+        assert(PyUnicode_CheckExact(keyword));
+        assert(PyUnicode_CHECK_INTERNED(keyword));
+        assert(PyUnicode_EqualToUTF8(keyword, parser->keywords[pos + i]));
+    }
+    if (parser->format != NULL) {
+        const char *fname, *custommsg;
+        int min, max;
+        if (parse_format(parser->format, len, pos,
+                         &fname, &custommsg, &min, &max) < 0) {
+            return 0;
+        }
+        assert((parser->fname == NULL) == (fname == NULL));
+        assert(fname == NULL || strcmp(parser->fname, fname) == 0);
+        assert((parser->custom_msg == NULL) == (custommsg == NULL));
+        assert(custommsg == NULL
+               || strcmp(parser->custom_msg, custommsg) == 0);
+        assert(parser->min == min);
+        assert(parser->max == max);
     }
     else {
         assert(parser->fname != NULL);
     }
-    parser->custom_msg = NULL;
-    parser->pos = 0;
-    parser->min = 0;
-    parser->max = 0;
-    parser->is_kwtuple_owned = 0;
-    parser->once.v = 0;
+    return 1;
 }
+#endif
 
 static PyObject*
 find_keyword(PyObject *kwnames, PyObject *const *kwstack, PyObject *key)
@@ -2266,10 +2239,9 @@ find_keyword(PyObject *kwnames, PyObject *const *kwstack, PyObject *key)
 static int
 vgetargskeywordsfast_impl(PyObject *const *args, Py_ssize_t nargs,
                           PyObject *kwargs, PyObject *kwnames,
-                          struct _PyArg_Parser *parser,
+                          const struct _PyArg_Parser *parser,
                           va_list *p_va, int flags)
 {
-    PyObject *kwtuple;
     char msgbuf[512];
     int levels[32];
     const char *format;
@@ -2300,13 +2272,10 @@ vgetargskeywordsfast_impl(PyObject *const *args, Py_ssize_t nargs,
         return 0;
     }
 
-    if (parser_init(parser) < 0) {
-        return 0;
-    }
+    assert(parser_check(parser));
 
-    kwtuple = parser->kwtuple;
     pos = parser->pos;
-    len = pos + (int)PyTuple_GET_SIZE(kwtuple);
+    len = pos + parser->nkw;
 
     if (len > STATIC_FREELIST_ENTRIES) {
         freelist.entries = PyMem_NEW(freelistentry_t, len);
@@ -2348,7 +2317,7 @@ vgetargskeywordsfast_impl(PyObject *const *args, Py_ssize_t nargs,
 
     format = parser->format;
     assert(format != NULL || len == 0);
-    /* convert tuple args and keyword args in same loop, using kwtuple to drive process */
+    /* convert tuple args and keyword args in same loop, using the keywords to drive process */
     for (i = 0; i < len; i++) {
         if (*format == '|') {
             format++;
@@ -2363,7 +2332,7 @@ vgetargskeywordsfast_impl(PyObject *const *args, Py_ssize_t nargs,
             current_arg = Py_NewRef(args[i]);
         }
         else if (nkwargs && i >= pos) {
-            keyword = PyTuple_GET_ITEM(kwtuple, i - pos);
+            keyword = parser_keyword(parser, i - pos);
             if (kwargs != NULL) {
                 if (PyDict_GetItemRef(kwargs, keyword, &current_arg) < 0) {
                     return cleanreturn(0, &freelist);
@@ -2406,7 +2375,7 @@ vgetargskeywordsfast_impl(PyObject *const *args, Py_ssize_t nargs,
                              nargs);
             }
             else {
-                keyword = PyTuple_GET_ITEM(kwtuple, i - pos);
+                keyword = parser_keyword(parser, i - pos);
                 PyErr_Format(PyExc_TypeError,  "%.200s%s missing required "
                              "argument '%U' (pos %zd)",
                              (parser->fname == NULL) ? "function" : parser->fname,
@@ -2435,7 +2404,7 @@ vgetargskeywordsfast_impl(PyObject *const *args, Py_ssize_t nargs,
         /* make sure there are no arguments given by name and position */
         for (i = pos; i < nargs; i++) {
             PyObject *current_arg;
-            keyword = PyTuple_GET_ITEM(kwtuple, i - pos);
+            keyword = parser_keyword(parser, i - pos);
             if (kwargs != NULL) {
                 if (PyDict_GetItemRef(kwargs, keyword, &current_arg) < 0) {
                     return cleanreturn(0, &freelist);
@@ -2457,7 +2426,7 @@ vgetargskeywordsfast_impl(PyObject *const *args, Py_ssize_t nargs,
             }
         }
 
-        error_unexpected_keyword_arg(kwargs, kwnames, kwtuple, parser->fname);
+        parser_error_unexpected_keyword_arg(parser, kwargs, kwnames);
         return cleanreturn(0, &freelist);
     }
 
@@ -2466,7 +2435,7 @@ vgetargskeywordsfast_impl(PyObject *const *args, Py_ssize_t nargs,
 
 static int
 vgetargskeywordsfast(PyObject *args, PyObject *keywords,
-                     struct _PyArg_Parser *parser, va_list *p_va, int flags)
+                     const struct _PyArg_Parser *parser, va_list *p_va, int flags)
 {
     PyObject **stack;
     Py_ssize_t nargs;
@@ -2491,11 +2460,10 @@ vgetargskeywordsfast(PyObject *args, PyObject *keywords,
 PyObject * const *
 _PyArg_UnpackKeywords(PyObject *const *args, Py_ssize_t nargs,
                       PyObject *kwargs, PyObject *kwnames,
-                      struct _PyArg_Parser *parser,
+                      const struct _PyArg_Parser *parser,
                       int minpos, int maxpos, int minkw, int varpos,
                       PyObject **buf)
 {
-    PyObject *kwtuple;
     PyObject *keyword;
     int i, posonly, minposonly, maxargs;
     int reqlimit = minkw ? maxpos + minkw : minpos;
@@ -2519,14 +2487,11 @@ _PyArg_UnpackKeywords(PyObject *const *args, Py_ssize_t nargs,
         args = buf;
     }
 
-    if (parser_init(parser) < 0) {
-        return NULL;
-    }
+    assert(parser_check(parser));
 
-    kwtuple = parser->kwtuple;
     posonly = parser->pos;
     minposonly = Py_MIN(posonly, minpos);
-    maxargs = posonly + (int)PyTuple_GET_SIZE(kwtuple);
+    maxargs = posonly + parser->nkw;
 
     if (kwargs != NULL) {
         nkwargs = PyDict_GET_SIZE(kwargs);
@@ -2580,11 +2545,11 @@ _PyArg_UnpackKeywords(PyObject *const *args, Py_ssize_t nargs,
         buf[i] = args[i];
     }
 
-    /* copy keyword args using kwtuple to drive process */
+    /* copy keyword args using the keywords to drive process */
     for (i = Py_MAX((int)nargs, posonly); i < maxargs; i++) {
         PyObject *current_arg;
         if (nkwargs) {
-            keyword = PyTuple_GET_ITEM(kwtuple, i - posonly);
+            keyword = parser_keyword(parser, i - posonly);
             if (kwargs != NULL) {
                 if (PyDict_GetItemRef(kwargs, keyword, &current_arg) < 0) {
                     return NULL;
@@ -2609,7 +2574,7 @@ _PyArg_UnpackKeywords(PyObject *const *args, Py_ssize_t nargs,
         }
         else if (i < minpos || (maxpos <= i && i < reqlimit)) {
             /* Less arguments than required */
-            keyword = PyTuple_GET_ITEM(kwtuple, i - posonly);
+            keyword = parser_keyword(parser, i - posonly);
             PyErr_Format(PyExc_TypeError,  "%.200s%s missing required "
                          "argument '%U' (pos %d)",
                          (parser->fname == NULL) ? "function" : parser->fname,
@@ -2623,7 +2588,7 @@ _PyArg_UnpackKeywords(PyObject *const *args, Py_ssize_t nargs,
         /* make sure there are no arguments given by name and position */
         for (i = posonly; i < nargs; i++) {
             PyObject *current_arg;
-            keyword = PyTuple_GET_ITEM(kwtuple, i - posonly);
+            keyword = parser_keyword(parser, i - posonly);
             if (kwargs != NULL) {
                 if (PyDict_GetItemRef(kwargs, keyword, &current_arg) < 0) {
                     return NULL;
@@ -2645,7 +2610,7 @@ _PyArg_UnpackKeywords(PyObject *const *args, Py_ssize_t nargs,
             }
         }
 
-        error_unexpected_keyword_arg(kwargs, kwnames, kwtuple, parser->fname);
+        parser_error_unexpected_keyword_arg(parser, kwargs, kwnames);
         return NULL;
     }
 
@@ -2956,17 +2921,4 @@ _PyArg_NoKwnames(const char *funcname, PyObject *kwnames)
 
     PyErr_Format(PyExc_TypeError, "%s() takes no keyword arguments", funcname);
     return 0;
-}
-
-void
-_PyArg_Fini(void)
-{
-    struct _PyArg_Parser *tmp, *s = _PyRuntime.getargs.static_parsers;
-    while (s) {
-        tmp = s->next;
-        s->next = NULL;
-        parser_clear(s);
-        s = tmp;
-    }
-    _PyRuntime.getargs.static_parsers = NULL;
 }

@@ -32,6 +32,16 @@ def c_id(name: str) -> str:
         return f'&_Py_ID({name})'
 
 
+def c_id_offset(name: str) -> str:
+    if len(name) == 1 and ord(name) < 256:
+        if name.isalnum():
+            return f"_Py_LATIN1_CHR_OFFSET('{name}')"
+        else:
+            return f'_Py_LATIN1_CHR_OFFSET({ord(name)})'
+    else:
+        return f'_Py_ID_OFFSET({name})'
+
+
 class CLanguage(Language):
 
     body_prefix   = "#"
@@ -426,8 +436,22 @@ class CLanguage(Language):
         template_dict['keywords_c'] = ' '.join('"' + k + '",'
                                                for k in data.keywords)
         keywords = [k for k in data.keywords if k]
-        template_dict['keywords_py'] = ' '.join(c_id(k) + ','
-                                                for k in keywords)
+        template_dict['keywords_offsets'] = ' '.join(c_id_offset(k) + ','
+                                                     for k in keywords)
+        template_dict['keywords_num'] = str(len(keywords))
+        template_dict['keywords_pos'] = str(len(data.keywords) - len(keywords))
+        # Number of parameters before '|' and before '$' in the format.
+        format_min = format_max = len(data.keywords)
+        num_units = 0
+        for unit in data.format_units:
+            if unit == '|':
+                format_min = num_units
+            elif unit == '$':
+                format_max = num_units
+            else:
+                num_units += 1
+        template_dict['format_min'] = str(min(format_min, format_max))
+        template_dict['format_max'] = str(format_max)
         template_dict['format_units'] = ''.join(data.format_units)
         template_dict['parse_arguments'] = ', '.join(data.parse_arguments)
         if data.parse_arguments:

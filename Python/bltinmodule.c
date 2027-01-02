@@ -1916,10 +1916,25 @@ min_max(PyObject *const *args, Py_ssize_t nargs, PyObject *kwnames, int op)
     PyObject *it = NULL, *item, *val, *maxitem, *maxval, *keyfunc=NULL;
     PyObject *defaultval = NULL;
     static const char * const keywords[] = {"key", "default", NULL};
-    static _PyArg_Parser _parser_min = {"|$OO:min", keywords, 0};
-    static _PyArg_Parser _parser_max = {"|$OO:max", keywords, 0};
+    static const uint32_t kwoffsets[] = {
+        _Py_ID_OFFSET(key), _Py_ID_OFFSET(default),
+    };
+    static const _PyArg_Parser _parser_min = {
+        .format = "|$OO:min",
+        .keywords = keywords,
+        .fname = "min",
+        .kwoffsets = kwoffsets,
+        .nkw = 2,
+    };
+    static const _PyArg_Parser _parser_max = {
+        .format = "|$OO:max",
+        .keywords = keywords,
+        .fname = "max",
+        .kwoffsets = kwoffsets,
+        .nkw = 2,
+    };
     const char *name = (op == Py_LT) ? "min" : "max";
-    _PyArg_Parser *_parser = (op == Py_LT) ? &_parser_min : &_parser_max;
+    const _PyArg_Parser *_parser = (op == Py_LT) ? &_parser_min : &_parser_max;
 
     if (nargs == 0) {
         PyErr_Format(PyExc_TypeError,

@@ -65,13 +65,13 @@ PyAPI_FUNC(void) _PyArg_BadArgument(
 // --- _PyArg_Parser API ---------------------------------------------------
 
 // Similar to public PyArg_ParseArrayAndKeywords(), but faster thanks
-// to "struct _PyArg_Parser *parser" cache.
+// to the precomputed "struct _PyArg_Parser *parser".
 // Export for '_dbm' shared extension.
 PyAPI_FUNC(int) _PyArg_ParseStackAndKeywords(
     PyObject *const *args,
     Py_ssize_t nargs,
     PyObject *kwnames,
-    struct _PyArg_Parser *,
+    const struct _PyArg_Parser *,
     ...);
 
 // Export for 'math' shared extension
@@ -80,7 +80,7 @@ PyAPI_FUNC(PyObject * const *) _PyArg_UnpackKeywords(
     Py_ssize_t nargs,
     PyObject *kwargs,
     PyObject *kwnames,
-    struct _PyArg_Parser *parser,
+    const struct _PyArg_Parser *parser,
     int minpos,
     int maxpos,
     int minkw,

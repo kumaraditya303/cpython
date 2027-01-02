@@ -240,9 +240,6 @@ struct pyruntimestate {
         /* TODO: Given interp_main, it may be possible to kill this ref */
         PyInterpreterState *autoInterpreterState;
     } gilstate;
-    struct _getargs_runtime_state {
-        struct _PyArg_Parser *static_parsers;
-    } getargs;
     struct _fileutils_state fileutils;
     struct _faulthandler_runtime_state faulthandler;
     struct _tracemalloc_runtime_state tracemalloc;

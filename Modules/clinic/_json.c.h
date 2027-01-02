@@ -2,11 +2,8 @@
 preserve
 [clinic start generated code]*/
 
-#if defined(Py_BUILD_CORE) && !defined(Py_BUILD_CORE_MODULE)
-#  include "pycore_gc.h"          // PyGC_Head
-#  include "pycore_runtime.h"     // _Py_ID()
-#endif
 #include "pycore_modsupport.h"    // _PyArg_CheckPositional()
+#include "pycore_runtime.h"       // _Py_ID_OFFSET()
 
 PyDoc_STRVAR(py_scanstring__doc__,
 "scanstring($module, pystr, end, strict=True, /)\n"
@@ -132,33 +129,15 @@ encoder_new_helper(PyTypeObject *type, PyObject *const *args,
     Py_ssize_t nargs, Py_ssize_t nkw, PyObject *kwargs, PyObject *kwnames)
 {
     PyObject *return_value = NULL;
-    #if defined(Py_BUILD_CORE) && !defined(Py_BUILD_CORE_MODULE)
-
-    #define NUM_KEYWORDS 9
-    static struct {
-        PyGC_Head _this_is_not_used;
-        PyObject_VAR_HEAD
-        Py_hash_t ob_hash;
-        PyObject *ob_item[NUM_KEYWORDS];
-    } _kwtuple = {
-        .ob_base = PyVarObject_HEAD_INIT(&PyTuple_Type, NUM_KEYWORDS)
-        .ob_hash = -1,
-        .ob_item = { &_Py_ID(markers), &_Py_ID(default), &_Py_ID(encoder), &_Py_ID(indent), &_Py_ID(key_separator), &_Py_ID(item_separator), &_Py_ID(sort_keys), &_Py_ID(skipkeys), &_Py_ID(allow_nan), },
-    };
-    #undef NUM_KEYWORDS
-    #define KWTUPLE (&_kwtuple.ob_base.ob_base)
-
-    #else  // !Py_BUILD_CORE
-    #  define KWTUPLE NULL
-    #endif  // !Py_BUILD_CORE
-
     static const char * const _keywords[] = {"markers", "default", "encoder", "indent", "key_separator", "item_separator", "sort_keys", "skipkeys", "allow_nan", NULL};
-    static _PyArg_Parser _parser = {
+    static const uint32_t _kwoffsets[] = { _Py_ID_OFFSET(markers), _Py_ID_OFFSET(default), _Py_ID_OFFSET(encoder), _Py_ID_OFFSET(indent), _Py_ID_OFFSET(key_separator), _Py_ID_OFFSET(item_separator), _Py_ID_OFFSET(sort_keys), _Py_ID_OFFSET(skipkeys), _Py_ID_OFFSET(allow_nan), };
+    static const _PyArg_Parser _parser = {
         .keywords = _keywords,
         .fname = "make_encoder",
-        .kwtuple = KWTUPLE,
+        .kwoffsets = _kwoffsets,
+        .nkw = 9,
+        .pos = 0,
     };
-    #undef KWTUPLE
     PyObject *argsbuf[9];
     PyObject *markers;
     PyObject *defaultfn;
@@ -272,4 +251,4 @@ encoder_vectorcall(PyObject *type, PyObject *const *args,
 exit:
     return return_value;
 }
-/*[clinic end generated code: output=3a326450e85b6c12 input=a9049054013a1b77]*/
+/*[clinic end generated code: output=a6189a0c526ffe3e input=a9049054013a1b77]*/

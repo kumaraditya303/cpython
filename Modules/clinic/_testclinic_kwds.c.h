@@ -2,14 +2,11 @@
 preserve
 [clinic start generated code]*/
 
-#if defined(Py_BUILD_CORE) && !defined(Py_BUILD_CORE_MODULE)
-#  include "pycore_gc.h"          // PyGC_Head
-#endif
 #include "pycore_abstract.h"      // _Py_convert_optional_to_ssize_t()
 #include "pycore_critical_section.h"// Py_BEGIN_CRITICAL_SECTION()
 #include "pycore_long.h"          // _PyLong_UnsignedShort_Converter()
 #include "pycore_modsupport.h"    // _PyArg_CheckPositional()
-#include "pycore_runtime.h"       // _Py_ID()
+#include "pycore_runtime.h"       // _Py_ID_OFFSET()
 #include "pycore_tuple.h"         // _PyTuple_ITEMS()
 #include "pycore_unicodeobject.h" // _PyUnicode_AsUTF8NoNUL()
 
@@ -173,4 +170,4 @@ exit:
 
     return return_value;
 }
-/*[clinic end generated code: output=3796501afb8d2516 input=a9049054013a1b77]*/
+/*[clinic end generated code: output=9d5aa5d7e09a0c36 input=a9049054013a1b77]*/
